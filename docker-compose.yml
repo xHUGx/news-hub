@@ -7,11 +7,25 @@ services:
       POSTGRES_PASSWORD: newshub_password
       POSTGRES_DB: newshub_db
     ports:
-      - "5433:5432"
+      - "15432:5432"
     volumes:
       - newshub_pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U newshub_user -d newshub_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: newshub_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: newshub_user
+      RABBITMQ_DEFAULT_PASS: newshub_password
+    ports:
+      - "5672:5672"   # Порт для общения Go-сервисов с брокером
+      - "15672:15672" # Веб-админка RabbitMQ в браузере
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 5

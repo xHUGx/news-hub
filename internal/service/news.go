@@ -1,0 +1,123 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"news-hub/internal/broker"
+	"news-hub/internal/domain"
+)
+
+type TaskPublisher interface {
+	Publish(ctx context.Context, task broker.FetchTask) error
+}
+
+type TabRepository interface {
+	CreateTab(ctx context.Context, tab domain.Tab) (domain.Tab, error)
+	GetTabsByUserID(ctx context.Context, userID int64) ([]domain.Tab, error)
+	GetTabByID(ctx context.Context, userID int64) (domain.Tab, error)
+	CreateSource(ctx context.Context, source domain.Source) (domain.Source, error)
+	GetSourcesByTabID(ctx context.Context, tabID int64) ([]domain.Source, error)
+}
+
+type ArticleRepository interface {
+	GetByTabID(ctx context.Context, tabID int64, limit int) ([]domain.Article, error)
+	GetByID(ctx context.Context, id int64) (domain.Article, error)
+}
+
+type NewsService struct {
+	tabs      TabRepository
+	articles  ArticleRepository
+	publisher TaskPublisher
+}
+
+func NewNewsService(tabs TabRepository, articles ArticleRepository, publisher TaskPublisher) *NewsService {
+	return &NewsService{
+		tabs:      tabs,
+		articles:  articles,
+		publisher: publisher,
+	}
+}
+
+func (s *NewsService) CreateTab(ctx context.Context, userID int64, title string, position int) (domain.Tab, error) {
+	if title == "" {
+		return domain.Tab{}, errors.New("empty title")
+	}
+	tab, err := s.tabs.CreateTab(ctx, domain.Tab{
+		UserID:   userID,
+		Title:    title,
+		Position: position,
+	})
+	if err != nil {
+		return domain.Tab{}, fmt.Errorf("create news tab: %w", err)
+	}
+	return tab, nil
+}
+
+func (s *NewsService) GetUserTabs(ctx context.Context, userID int64) ([]domain.Tab, error) {
+	tabs, err := s.tabs.GetTabsByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get tabs: %w", err)
+	}
+	return tabs, nil
+}
+
+// AddSource Добавляем новый источник и сразу кладем его в брокер сообщений
+func (s *NewsService) AddSource(ctx context.Context, userID, tabID int64, name, feedURL string) (domain.Source, error) {
+	if name == "" || feedURL == "" {
+		return domain.Source{}, fmt.Errorf("name or feed url is empty")
+	}
+	tab, err := s.tabs.GetTabByID(ctx, tabID)
+	if err != nil {
+		return domain.Source{}, fmt.Errorf("get tab: %w", err)
+	}
+
+	if tab.UserID != userID {
+		return domain.Source{}, domain.ErrForbidden
+	}
+
+	source, err := s.tabs.CreateSource(ctx, domain.Source{
+		TabID:   tabID,
+		Name:    name,
+		FeedURL: feedURL,
+	})
+	if err != nil {
+		return domain.Source{}, fmt.Errorf("create news source: %w", err)
+	}
+
+	task := broker.FetchTask{
+		SourceID: source.ID,
+		FeedURL:  source.FeedURL,
+	}
+	err = s.publisher.Publish(ctx, task)
+	if err != nil {
+		log.Printf("failed to publish fetch task for source %d: %v", source.ID, err)
+	}
+
+	return source, nil
+}
+
+func (s *NewsService) GetTabArticles(ctx context.Context, userID, tabID int64) ([]domain.Article, error) {
+	tab, err := s.tabs.GetTabByID(ctx, tabID)
+	if err != nil {
+		return nil, fmt.Errorf("get tab: %w", err)
+	}
+	if tab.UserID != userID {
+		return []domain.Article{}, domain.ErrForbidden
+	}
+	articles, err := s.articles.GetByTabID(ctx, tabID, 30)
+	if err != nil {
+		return nil, fmt.Errorf("get articles: %w", err)
+	}
+
+	return articles, nil
+}
+
+func (s *NewsService) GetArticle(ctx context.Context, articleID int64) (domain.Article, error) {
+	article, err := s.articles.GetByID(ctx, articleID)
+	if err != nil {
+		return domain.Article{}, fmt.Errorf("get article: %w", err)
+	}
+	return article, nil
+}
