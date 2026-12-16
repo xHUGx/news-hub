@@ -105,3 +105,27 @@ func (r *PostgresTabRepo) GetSourcesByTabID(ctx context.Context, tabID int64) ([
 	}
 	return sources, nil
 }
+
+func (r *PostgresTabRepo) GetAllSources(ctx context.Context) ([]domain.Source, error) {
+	query := `SELECT id, tab_id, name, feed_url, last_fetched_at
+			  FROM sources`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("get sources: %w", err)
+	}
+	defer rows.Close()
+	var sources []domain.Source
+	for rows.Next() {
+		var source domain.Source
+		err := rows.Scan(&source.ID, &source.TabID, &source.Name, &source.FeedURL, &source.LastFetchedAt)
+		if err != nil {
+			return nil, fmt.Errorf("get source: %w", err)
+		}
+		sources = append(sources, source)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, fmt.Errorf("get sources: %w", err)
+	}
+	return sources, nil
+}

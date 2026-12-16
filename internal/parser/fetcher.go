@@ -12,6 +12,9 @@ import (
 	"github.com/mmcdole/gofeed"
 )
 
+const articlesAmount = 5
+const unaccountableLengthOfArticle = 200
+
 type ArticleFetcher struct {
 	httpClient *http.Client
 	feedParser *gofeed.Parser
@@ -37,7 +40,7 @@ func (f *ArticleFetcher) Fetch(ctx context.Context, feedURL string) ([]domain.Ar
 	var articles []domain.Article
 	// Берём для примера первые 5 свежих записей, чтобы не нагружать сайт
 	for i, item := range feed.Items {
-		if i >= 5 {
+		if i >= articlesAmount {
 			break
 		}
 
@@ -87,7 +90,7 @@ func (f *ArticleFetcher) extractCleanArticle(ctx context.Context, rawURL string)
 	article, err := readability.FromReader(resp.Body, parsedURL)
 	if err != nil {
 		return "", fmt.Errorf("parse article: %w", err)
-	} else if len(article.TextContent) < 200 {
+	} else if len(article.TextContent) < unaccountableLengthOfArticle {
 		return "", fmt.Errorf("parse article: content too short")
 	}
 	return article.Content, nil

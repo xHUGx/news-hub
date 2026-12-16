@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"news-hub/internal/domain"
 	"news-hub/internal/service"
+	"news-hub/web"
 	"strconv"
 	"strings"
 )
@@ -16,21 +17,30 @@ type ctxKey string
 const userIDKey ctxKey = "userID"
 
 type Handler struct {
-	auth *service.AuthService
-	news *service.NewsService
+	auth      *service.AuthService
+	news      *service.NewsService
+	wsHandler http.HandlerFunc
 }
 
-func NewHandler(auth *service.AuthService, news *service.NewsService) *Handler {
-	return &Handler{auth: auth, news: news}
+func NewHandler(auth *service.AuthService, news *service.NewsService, wsHandler http.HandlerFunc) *Handler {
+	return &Handler{
+		auth:      auth,
+		news:      news,
+		wsHandler: wsHandler,
+	}
 }
 
-// RegisterRoutes связывает URL-пути с методам хендлера
+// RegisterRoutes связывает URL-пути с методами хендлера
 func (h *Handler) RegisterRoutes() http.Handler {
 	mux := http.NewServeMux()
+
+	//Статический маршрут
+	mux.Handle("/", http.FileServer(http.FS(web.Files)))
 
 	//Публичные маршруты (без токена)
 	mux.HandleFunc("POST /api/register", h.handleRegister)
 	mux.HandleFunc("POST /api/login", h.handleLogin)
+	mux.HandleFunc("GET /ws", h.wsHandler)
 
 	//Приватные маршруты (через Middleware токен)
 	mux.Handle("POST /api/tabs", h.authMiddleware(http.HandlerFunc(h.handleCreateTab)))

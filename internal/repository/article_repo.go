@@ -62,11 +62,11 @@ func (r *PostgresArticleRepo) GetByTabID(ctx context.Context, tabID int64, limit
 }
 
 func (r *PostgresArticleRepo) GetByID(ctx context.Context, id int64) (domain.Article, error) {
-	query := `SELECT source_id, title, summary,content, original_url, published_at, is_read
+	query := `SELECT id,source_id, title, summary,content, original_url, published_at, is_read
 			  FROM articles a
 			  WHERE id = $1`
 	var article domain.Article
-	err := r.pool.QueryRow(ctx, query, id).Scan(&article.SourceID, &article.Title, &article.Summary,
+	err := r.pool.QueryRow(ctx, query, id).Scan(&article.ID, &article.SourceID, &article.Title, &article.Summary,
 		&article.Content, &article.OriginalURL, &article.PublishedAt, &article.IsRead)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Article{}, domain.ErrNotFound

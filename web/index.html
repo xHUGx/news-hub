@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>News Hub</title>
+    <style>
+        :root {
+            --bg: #0f1115;
+            --surface: #181b22;
+            --surface-hover: #212631;
+            --border: #2a303c;
+            --text: #e6e8ec;
+            --muted: #8b93a5;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 32px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+        }
+        .logo { font-weight: 700; font-size: 18px; letter-spacing: 0.5px; }
+        .ws-badge {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #1f2937;
+            color: var(--muted);
+            margin-left: 12px;
+        }
+        .ws-badge.online { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+        button {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        button:hover { background: var(--accent-hover); }
+        button.secondary { background: var(--surface-hover); border: 1px solid var(--border); }
+        input {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 9px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        input:focus { border-color: var(--accent); }
+
+        /* Auth */
+        .auth-box {
+            max-width: 380px;
+            margin: 90px auto;
+            padding: 28px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .auth-actions { display: flex; gap: 10px; }
+        .auth-actions button { flex: 1; }
+        .error-msg { color: #f87171; font-size: 13px; min-height: 18px; }
+
+        /* Main Workspace */
+        .container { max-width: 1200px; margin: 0 auto; padding: 24px 32px; }
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .tab-btn {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--muted);
+        }
+        .tab-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        .source-form { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        /* Spinner banner */
+        .spinner-bar {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            font-size: 14px;
+        }
+        .spinner-bar.visible { display: flex; }
+        .dot {
+            width: 10px; height: 10px; border-radius: 50%;
+            background: var(--accent);
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse { from { opacity: 0.3; } to { opacity: 1; } }
+
+        /* Articles Grid */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 18px;
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            cursor: pointer;
+            transition: transform 0.15s, border-color 0.15s;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .card:hover { transform: translateY(-2px); border-color: var(--accent); }
+        .card h3 { font-size: 16px; font-weight: 600; }
+        .card p {
+            font-size: 13px;
+            color: var(--muted);
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .card-meta { font-size: 12px; color: var(--muted); }
+
+        /* Reader Mode Modal */
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.75);
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px 16px;
+            overflow-y: auto;
+            z-index: 100;
+        }
+        .modal-backdrop.open { display: flex; }
+        .reader {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            max-width: 760px;
+            width: 100%;
+            padding: 32px;
+        }
+        .reader-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            margin-bottom: 20px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .reader-content { font-size: 16px; line-height: 1.75; color: #d6dae2; }
+        .reader-content img { max-width: 100%; border-radius: 8px; margin: 12px 0; }
+        .reader-content a { color: var(--accent); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <span class="logo">News Hub</span>
+        <span id="wsStatus" class="ws-badge">WS: offline</span>
+    </div>
+    <button id="logoutBtn" class="secondary hidden" onclick="logout()">Выйти</button>
+</header>
+
+<!-- Экран входа -->
+<div id="authView" class="auth-box">
+    <h2>Вход в News Hub</h2>
+    <input id="emailInput" type="email" placeholder="Email" />
+    <input id="passInput" type="password" placeholder="Пароль" />
+    <div id="authError" class="error-msg"></div>
+    <div class="auth-actions">
+        <button onclick="auth('login')">Войти</button>
+        <button class="secondary" onclick="auth('register')">Регистрация</button>
+    </div>
+</div>
+
+<!-- Основной интерфейс -->
+<div id="appView" class="container hidden">
+    <div class="toolbar">
+        <div class="tabs" id="tabsBar"></div>
+
+        <form class="source-form" onsubmit="addSource(event)">
+            <input id="sourceName" placeholder="Название (Хабр Go)" required />
+            <input id="sourceUrl" placeholder="RSS URL" required />
+            <button type="submit">+ RSS</button>
+        </form>
+    </div>
+
+    <div id="spinnerBar" class="spinner-bar">
+        <div class="dot"></div>
+        <span>Воркер загружает статьи из RSS... Лента обновится автоматически.</span>
+    </div>
+
+    <div id="articlesGrid" class="grid"></div>
+</div>
+
+<!-- Reader Mode -->
+<div id="readerModal" class="modal-backdrop" onclick="closeReader(event)">
+    <div class="reader" onclick="event.stopPropagation()">
+        <div class="reader-header">
+            <div>
+                <h2 id="readerTitle"></h2>
+                <a id="readerLink" href="#" target="_blank" style="font-size:13px; color:var(--accent);">Открыть оригинал ↗</a>
+            </div>
+            <button class="secondary" onclick="closeReader()">✕</button>
+        </div>
+        <div id="readerBody" class="reader-content"></div>
+    </div>
+</div>
+
+<script>
+    let token = localStorage.getItem('token') || '';
+    let currentTabId = null;
+    let ws = null;
+
+    function init() {
+        if (token) {
+            showApp();
+        } else {
+            document.getElementById('authView').classList.remove('hidden');
+        }
+    }
+
+    async function apiFetch(url, options = {}) {
+        const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+
+        const res = await fetch(url, { ...options, headers });
+        if (res.status === 401) {
+            logout();
+            throw new Error('Unauthorized');
+        }
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data && data.error) || 'Ошибка запроса');
+        return data;
+    }
+
+    async function auth(mode) {
+        const email = document.getElementById('emailInput').value.trim();
+        const password = document.getElementById('passInput').value;
+        const errBox = document.getElementById('authError');
+        errBox.textContent = '';
+
+        try {
+            const data = await apiFetch(`/api/${mode}`, {
+                method: 'POST',
+                body: JSON.stringify({ email, password })
+            });
+            if (mode === 'register') {
+                return auth('login');
+            }
+            token = data.token || data.Token || (typeof data === 'string' ? data : '');
+            localStorage.setItem('token', token);
+            showApp();
+        } catch (e) {
+            errBox.textContent = e.message;
+        }
+    }
+
+    function logout() {
+        token = '';
+        localStorage.removeItem('token');
+        if (ws) ws.close();
+        location.reload();
+    }
+
+    async function showApp() {
+        document.getElementById('authView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        document.getElementById('logoutBtn').classList.remove('hidden');
+        connectWS();
+        await loadTabs();
+    }
+
+    function connectWS() {
+        const badge = document.getElementById('wsStatus');
+        ws = new WebSocket(`ws://${location.host}/ws`);
+
+        ws.onopen = () => {
+            badge.textContent = 'WS: online';
+            badge.classList.add('online');
+        };
+        ws.onclose = () => {
+            badge.textContent = 'WS: offline';
+            badge.classList.remove('online');
+        };
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            if (msg.event === 'feed_updated') {
+                document.getElementById('spinnerBar').classList.remove('visible');
+                if (currentTabId) loadArticles(currentTabId);
+            }
+        };
+    }
+
+    async function loadTabs() {
+        const tabs = (await apiFetch('/api/tabs')) || [];
+        const bar = document.getElementById('tabsBar');
+        bar.innerHTML = '';
+
+        tabs.forEach((t, idx) => {
+            const id = t.id ?? t.ID;
+            const title = t.title ?? t.Title;
+            if (idx === 0 && !currentTabId) currentTabId = id;
+
+            const btn = document.createElement('button');
+            btn.className = 'tab-btn' + (id === currentTabId ? ' active' : '');
+            btn.textContent = title;
+            btn.onclick = () => selectTab(id);
+            bar.appendChild(btn);
+        });
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'secondary';
+        addBtn.textContent = '+ Вкладка';
+        addBtn.onclick = createTab;
+        bar.appendChild(addBtn);
+
+        if (currentTabId) await loadArticles(currentTabId);
+    }
+
+    async function createTab() {
+        const title = prompt('Название новой вкладки:');
+        if (!title) return;
+        const tab = await apiFetch('/api/tabs', {
+            method: 'POST',
+            body: JSON.stringify({ title, position: 1 })
+        });
+        currentTabId = tab.id ?? tab.ID;
+        await loadTabs();
+    }
+
+    async function selectTab(tabId) {
+        currentTabId = tabId;
+        await loadTabs();
+    }
+
+    async function addSource(e) {
+        e.preventDefault();
+        if (!currentTabId) return alert('Сначала создайте вкладку!');
+
+        const name = document.getElementById('sourceName').value.trim();
+        const feed_url = document.getElementById('sourceUrl').value.trim();
+
+        await apiFetch(`/api/tabs/${currentTabId}/sources`, {
+            method: 'POST',
+            body: JSON.stringify({ name, feed_url })
+        });
+
+        document.getElementById('sourceName').value = '';
+        document.getElementById('sourceUrl').value = '';
+        document.getElementById('spinnerBar').classList.add('visible');
+    }
+
+    async function loadArticles(tabId) {
+        const articles = (await apiFetch(`/api/tabs/${tabId}/articles`)) || [];
+        const grid = document.getElementById('articlesGrid');
+        grid.innerHTML = '';
+
+        if (articles.length === 0) {
+            grid.innerHTML = '<p style="color:var(--muted)">Пока нет статей. Добавьте RSS-ленту справа сверху.</p>';
+            return;
+        }
+
+        articles.forEach(a => {
+            const id = a.id ?? a.ID;
+            const title = a.title ?? a.Title;
+            const rawSummary = a.summary ?? a.Summary ?? '';
+            const plainSummary = rawSummary.replace(/<[^>]*>/g, '');
+
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.onclick = () => openArticle(id);
+            card.innerHTML = `
+          <div>
+            <h3>${escapeHtml(title)}</h3>
+            <p style="margin-top:8px">${escapeHtml(plainSummary)}</p>
+          </div>
+          <div class="card-meta">Читать статью →</div>
+        `;
+            grid.appendChild(card);
+        });
+    }
+
+    async function openArticle(id) {
+        const a = await apiFetch(`/api/articles/${id}`);
+        document.getElementById('readerTitle').textContent = a.title ?? a.Title;
+        document.getElementById('readerLink').href = a.original_url ?? a.OriginalURL ?? '#';
+        document.getElementById('readerBody').innerHTML = a.content ?? a.Content ?? a.summary ?? a.Summary ?? '';
+        document.getElementById('readerModal').classList.add('open');
+    }
+
+    function closeReader() {
+        document.getElementById('readerModal').classList.remove('open');
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    init();
+</script>
+</body>
+</html>

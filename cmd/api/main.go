@@ -2,25 +2,35 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"news-hub/internal/broker"
+	"news-hub/internal/cache"
 	"news-hub/internal/repository"
 	"news-hub/internal/service"
 	transportHTTP "news-hub/internal/transport/http"
+	"news-hub/internal/transport/ws"
 	"os"
 	"os/signal"
+	"strconv"
 	"time"
+
+	"github.com/joho/godotenv"
 )
+
+const tokenTTL = 24 * time.Hour
+const cacheTTL = 15 * time.Minute
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 
 	//Initialization of Database
-	dsn := "postgres://newshub_user:newshub_password@localhost:15432/newshub_db?sslmode=disable"
-	jwtSecret := "MySecretKey"
-	tokenTTL := 24 * time.Hour
+	_ = godotenv.Load(".env")
+	dsn := os.Getenv("DATABASE_URL")
+	jwtSecret := os.Getenv("JWT_SECRET")
+	redisAddr := os.Getenv("REDIS_ADDR")
 
 	pool, err := repository.NewPostgresPool(ctx, dsn)
 	if err != nil {
@@ -30,7 +40,7 @@ func main() {
 	log.Println("Успешно подключились к PostgreSQL")
 
 	//Initialization of MessageBroker
-	rabbitURL := "amqp://newshub_user:newshub_password@localhost:5672/"
+	rabbitURL := os.Getenv("RABBITMQ_URL")
 	rmq, err := broker.NewRabbitMQ(rabbitURL)
 	if err != nil {
 		log.Fatalf("failed to connect rabbitmq :%v", err)
@@ -42,10 +52,42 @@ func main() {
 	tabRepo := repository.NewPostgresTabRepo(pool)
 	userRepo := repository.NewPostgresUserRepo(pool)
 
-	newsService := service.NewNewsService(tabRepo, articleRepo, rmq)
+	redisCache, err := cache.NewRedisCache(ctx, redisAddr, cacheTTL)
+	if err != nil {
+		log.Fatalf("failed to connect redis :%v", err)
+	}
+	defer redisCache.Close()
+
+	wsHub := ws.NewHub()
+	type wsEvent struct {
+		Event    string `json:"event"`
+		SourceID int64  `json:"source_id"`
+	}
+	updated := redisCache.SubscribeFeedUpdated(ctx)
+	go func() {
+		for rawID := range updated {
+			sourceID, err := strconv.ParseInt(rawID, 10, 64)
+			if err != nil {
+				log.Printf("invalid sourceID from redis : %v", err)
+				continue
+			}
+
+			payload, err := json.Marshal(wsEvent{
+				Event:    "feed_updated",
+				SourceID: sourceID,
+			})
+			if err != nil {
+				log.Printf("marshal ws event: %v", err)
+				continue
+			}
+			wsHub.Broadcast(payload)
+		}
+	}()
+
+	newsService := service.NewNewsService(tabRepo, articleRepo, rmq, redisCache)
 	authService := service.NewAuthService(userRepo, jwtSecret, tokenTTL)
 
-	handler := transportHTTP.NewHandler(authService, newsService)
+	handler := transportHTTP.NewHandler(authService, newsService, wsHub.ServeWS)
 	router := handler.RegisterRoutes()
 
 	log.Println("API сервер запущен на :8080...")

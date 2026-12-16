@@ -26,17 +26,24 @@ type ArticleRepository interface {
 	GetByID(ctx context.Context, id int64) (domain.Article, error)
 }
 
+type ArticleCache interface {
+	GetArticle(ctx context.Context, id int64) (domain.Article, bool, error)
+	SetArticle(ctx context.Context, article domain.Article) error
+}
+
 type NewsService struct {
 	tabs      TabRepository
 	articles  ArticleRepository
 	publisher TaskPublisher
+	cache     ArticleCache
 }
 
-func NewNewsService(tabs TabRepository, articles ArticleRepository, publisher TaskPublisher) *NewsService {
+func NewNewsService(tabs TabRepository, articles ArticleRepository, publisher TaskPublisher, cache ArticleCache) *NewsService {
 	return &NewsService{
 		tabs:      tabs,
 		articles:  articles,
 		publisher: publisher,
+		cache:     cache,
 	}
 }
 
@@ -115,9 +122,24 @@ func (s *NewsService) GetTabArticles(ctx context.Context, userID, tabID int64) (
 }
 
 func (s *NewsService) GetArticle(ctx context.Context, articleID int64) (domain.Article, error) {
-	article, err := s.articles.GetByID(ctx, articleID)
+	article, found, err := s.cache.GetArticle(ctx, articleID)
+	if err != nil {
+		log.Printf("get article from cache: %v", err)
+	}
+	if found == true {
+		log.Printf("CACHE HIT for article: %v", article.Title)
+		return article, nil
+	}
+
+	article, err = s.articles.GetByID(ctx, articleID)
 	if err != nil {
 		return domain.Article{}, fmt.Errorf("get article: %w", err)
 	}
+
+	err = s.cache.SetArticle(ctx, article)
+	if err != nil {
+		log.Printf("failed to cache article: %v", err)
+	}
+
 	return article, nil
 }
