@@ -47,7 +47,11 @@ func (h *Handler) RegisterRoutes() http.Handler {
 	mux.Handle("GET /api/tabs", h.authMiddleware(http.HandlerFunc(h.handleGetTabs)))
 	mux.Handle("POST /api/tabs/{id}/sources", h.authMiddleware(http.HandlerFunc(h.handleCreateSource)))
 	mux.Handle("GET /api/tabs/{id}/articles", h.authMiddleware(http.HandlerFunc(h.handleGetTabNews)))
+	mux.Handle("GET /api/tabs/{id}/sources", h.authMiddleware(http.HandlerFunc(h.handleGetTabSources)))
 	mux.Handle("GET /api/articles/{id}", h.authMiddleware(http.HandlerFunc(h.handleGetArticle)))
+	mux.Handle("DELETE /api/tabs/{id}", h.authMiddleware(http.HandlerFunc(h.handleDeleteTab)))
+	mux.Handle("DELETE /api/sources/{id}", h.authMiddleware(http.HandlerFunc(h.handleDeleteSource)))
+	mux.Handle("PUT /api/sources/{id}", h.authMiddleware(http.HandlerFunc(h.handleUpdateSource)))
 
 	return mux
 }
@@ -132,6 +136,83 @@ func (h *Handler) handleCreateTab(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, tab)
 }
 
+func (h *Handler) handleDeleteTab(w http.ResponseWriter, r *http.Request) {
+	//Достаем ID авторизированного пользователя из контекста
+	userID := r.Context().Value(userIDKey).(int64)
+	tabID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid tab id")
+		return
+	}
+	err = h.news.DeleteTab(r.Context(), userID, tabID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			writeError(w, http.StatusNotFound, "tab not found")
+		case errors.Is(err, domain.ErrForbidden):
+			writeError(w, http.StatusForbidden, "permission denied")
+		default:
+			writeError(w, http.StatusInternalServerError, "internal error")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) handleDeleteSource(w http.ResponseWriter, r *http.Request) {
+	//Достаем ID авторизированного пользователя из контекста
+	userID := r.Context().Value(userIDKey).(int64)
+	sourceID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid tab id")
+		return
+	}
+	err = h.news.DeleteSource(r.Context(), userID, sourceID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			writeError(w, http.StatusNotFound, "source not found")
+		case errors.Is(err, domain.ErrForbidden):
+			writeError(w, http.StatusForbidden, "permission denied")
+		default:
+			writeError(w, http.StatusInternalServerError, "internal error")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) handleUpdateSource(w http.ResponseWriter, r *http.Request) {
+	//Достаем ID авторизированного пользователя из контекста
+	userID := r.Context().Value(userIDKey).(int64)
+	sourceID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid tab id")
+		return
+	}
+	var req struct {
+		Name    string `json:"name"`
+		FeedURL string `json:"feed_url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	source, err := h.news.UpdateSource(r.Context(), userID, sourceID, req.Name, req.FeedURL)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			writeError(w, http.StatusNotFound, "source not found")
+		case errors.Is(err, domain.ErrForbidden):
+			writeError(w, http.StatusForbidden, "permission denied")
+		default:
+			writeError(w, http.StatusInternalServerError, "internal error")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, source)
+}
+
 func (h *Handler) handleGetTabs(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userIDKey).(int64)
 
@@ -193,6 +274,28 @@ func (h *Handler) handleGetTabNews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, articles)
+}
+
+func (h *Handler) handleGetTabSources(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userIDKey).(int64)
+	tabID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid tab id")
+		return
+	}
+	sources, err := h.news.GetTabSources(r.Context(), userID, tabID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			writeError(w, http.StatusNotFound, "tab not found")
+		case errors.Is(err, domain.ErrForbidden):
+			writeError(w, http.StatusForbidden, "permission denied")
+		default:
+			writeError(w, http.StatusInternalServerError, "internal error")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, sources)
 }
 
 func (h *Handler) handleGetArticle(w http.ResponseWriter, r *http.Request) {

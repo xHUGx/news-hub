@@ -37,6 +37,18 @@ func (*stubTabRepo) CreateSource(ctx context.Context, source domain.Source) (dom
 func (*stubTabRepo) GetSourcesByTabID(ctx context.Context, tabID int64) ([]domain.Source, error) {
 	return []domain.Source{}, nil
 }
+func (*stubTabRepo) GetSourceByID(ctx context.Context, sourceID int64) (domain.Source, error) {
+	return domain.Source{}, nil
+}
+func (*stubTabRepo) DeleteTab(ctx context.Context, tabID int64) error {
+	return nil
+}
+func (*stubTabRepo) DeleteSource(ctx context.Context, sourceID int64) error {
+	return nil
+}
+func (*stubTabRepo) UpdateSource(ctx context.Context, source domain.Source) (domain.Source, error) {
+	return domain.Source{}, nil
+}
 
 type spyArticleRepo struct {
 	articles []domain.Article

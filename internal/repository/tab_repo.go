@@ -69,6 +69,20 @@ func (r *PostgresTabRepo) GetTabByID(ctx context.Context, userID int64) (domain.
 	}
 	return tab, nil
 }
+func (r *PostgresTabRepo) GetSourceByID(ctx context.Context, sourceID int64) (domain.Source, error) {
+	query := `SELECT id, tab_id, name, feed_url 
+					  FROM sources 
+					  WHERE id = $1`
+	var source domain.Source
+	err := r.pool.QueryRow(ctx, query, sourceID).Scan(&source.ID, &source.TabID, &source.Name, &source.FeedURL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Source{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.Source{}, fmt.Errorf("get source: %w", err)
+	}
+	return source, nil
+}
 
 func (r *PostgresTabRepo) CreateSource(ctx context.Context, source domain.Source) (domain.Source, error) {
 	query := `INSERT INTO sources (tab_id, name, feed_url)
@@ -128,4 +142,42 @@ func (r *PostgresTabRepo) GetAllSources(ctx context.Context) ([]domain.Source, e
 		return nil, fmt.Errorf("get sources: %w", err)
 	}
 	return sources, nil
+}
+
+func (r *PostgresTabRepo) UpdateSource(ctx context.Context, source domain.Source) (domain.Source, error) {
+	query := `UPDATE sources SET name = $1, feed_url = $2 WHERE id = $3
+			  RETURNING id,tab_id,name,feed_url`
+	var updatedSource domain.Source
+	err := r.pool.QueryRow(ctx, query, source.Name, source.FeedURL, source.ID).
+		Scan(&updatedSource.ID, &updatedSource.TabID, &updatedSource.Name, &updatedSource.FeedURL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Source{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.Source{}, fmt.Errorf("update source: %w", err)
+	}
+	return updatedSource, nil
+}
+
+func (r *PostgresTabRepo) DeleteSource(ctx context.Context, sourceID int64) error {
+	query := `DELETE FROM sources WHERE id = $1`
+	cmdTag, err := r.pool.Exec(ctx, query, sourceID)
+	if err != nil {
+		return fmt.Errorf("delete source: %w", err)
+	}
+	if cmdTag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+func (r *PostgresTabRepo) DeleteTab(ctx context.Context, tabID int64) error {
+	query := `DELETE FROM tabs WHERE id = $1`
+	cmdTag, err := r.pool.Exec(ctx, query, tabID)
+	if err != nil {
+		return fmt.Errorf("delete tab: %w", err)
+	}
+	if cmdTag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
 }

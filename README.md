@@ -9,6 +9,7 @@
 - **Кэширование статей (Cache-Aside):** горячие статьи отдаются из Redis с TTL без лишних запросов к PostgreSQL.
 - **Real-time обновления:** воркер уведомляет API через Redis Pub/Sub, а API мгновенно пушит событие `feed_updated` в браузер через WebSockets.
 - **Встроенный интерфейс:** минималистичный SPA (`web/index.html`) вшит в бинарник Go через `//go:embed` — никаких отдельных фронтенд-серверов.
+- **Полный CRUD для вкладок и источников:** создание, просмотр списка источников по вкладке, инлайн-редактирование и удаление с защитой от IDOR.
 - **Автономный запуск:** весь стек (API, Worker, PostgreSQL, RabbitMQ, Redis) поднимается одной командой в Docker Compose.
 
 ## Стек технологий
@@ -42,6 +43,9 @@ flowchart LR
 
 ### Reader Mode
 ![News Hub Reader Mode](docs/images/reader_mode.png)
+
+### Управление источниками (CRUD)
+![News Hub Sources](docs/images/sources.png)
 
 ## Быстрый запуск (Docker Compose)
 
